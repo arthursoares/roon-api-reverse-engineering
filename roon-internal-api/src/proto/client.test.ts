@@ -563,6 +563,16 @@ describe('album queries', () => {
     expect(t.sent).toHaveLength(0);
   });
 
+  test.each([0, -1, 1.5, 0x80000000])('queryAlbums rejects an invalid page size of %s before dispatch', async (pageSize) => {
+    const { c, t } = buildClient();
+    seedCore(c);
+    const call = jest.spyOn(c, 'call').mockResolvedValue({ success: false, status: 'fixture', payload: Buffer.alloc(0) });
+
+    await expect(c.queryAlbums([], { pageSize })).rejects.toThrow(RangeError);
+    expect(call).not.toHaveBeenCalled();
+    expect(t.sent).toHaveLength(0);
+  });
+
   test.each(['UiLanguage', 'string Sooloos.Broker.Api.AlbumQueryCriteria::UiLanguage'])(
     'queryAlbums accepts an explicit %s without injecting a duplicate', async (name) => {
       const { c } = buildClient();
@@ -574,6 +584,19 @@ describe('album queries', () => {
       expect(call).toHaveBeenCalledTimes(1);
     },
   );
+
+  test('queryAlbums preserves the query failure if disposing also fails', async () => {
+    const { c } = buildClient();
+    seedCore(c);
+    seed(c, 500n, 'Sooloos.Broker.Api.VirtualAlbumLiteQuery', { 'int Sooloos.Broker.Api.VirtualAlbumLiteQuery::Count': 2 });
+    jest.spyOn(c, 'call').mockResolvedValue({ success: true, status: '', payload: new BinaryWriter().long(500).toBuffer() });
+    const failure = new Error('broker connection closed during SelectAll');
+    jest.spyOn(c.remoting, 'callMethod').mockRejectedValue(failure);
+    const dispose = jest.spyOn(c.remoting, 'callMethodNoReply').mockImplementation(() => { throw new Error('not connected'); });
+
+    await expect(c.queryAlbums([])).rejects.toBe(failure);
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
 
   test('queryAlbums selects all, resolves albums by AlbumId, then disposes the query', async () => {
     const { c, t } = buildClient();

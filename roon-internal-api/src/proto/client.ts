@@ -336,6 +336,10 @@ export class RoonClient {
     if (resolveLimit !== Infinity && (!Number.isSafeInteger(resolveLimit) || resolveLimit < 0)) {
       throw new RangeError('resolveLimit must be a non-negative integer or Infinity');
     }
+    const pageSize = opts.pageSize ?? 500;
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 0x7fffffff) {
+      throw new RangeError('pageSize must be a positive 32-bit signed integer');
+    }
     const languageName = 'string Sooloos.Broker.Api.AlbumQueryCriteria::UiLanguage';
     const hasLanguage = criteria.some(({ name }) => name === 'UiLanguage' || name === languageName);
     const fields = hasLanguage ? criteria : [
@@ -344,7 +348,7 @@ export class RoonClient {
     ];
     const crit = this.structArg('Sooloos.Broker.Api.AlbumQueryCriteria', fields);
     const params = this.structArg('Sooloos.Broker.Api.VirtualQueryParameters', [
-      { name: 'PageSize', propType: PropertyType.Int, value: new BinaryWriter().integer(opts.pageSize ?? 500).toBuffer() },
+      { name: 'PageSize', propType: PropertyType.Int, value: new BinaryWriter().integer(pageSize).toBuffer() },
     ]);
     const res = await this.call('Library', 'VirtualAlbumQuery', [
       { type: 'Sooid', name: 'profileid' },
@@ -357,6 +361,8 @@ export class RoonClient {
     if (!isRef(q)) throw new Error('VirtualAlbumQuery returned no query object');
     const qid = q.$ref;
     const sig = (m: string) => `Sooloos.Broker.Api.VirtualAlbumLiteQuery::${m}`;
+    const dispose = () => this.remoting.callMethodNoReply(qid, sig('Dispose()'), Buffer.alloc(0));
+    let result;
     try {
       await this.waitObject(q);
       const sel = await this.remoting.callMethod(qid, sig('SelectAll(Base.ResultCallback)'), Buffer.alloc(0));
@@ -373,10 +379,17 @@ export class RoonClient {
         const o = isRef(it) ? await this.waitObject(it, 1000) : ids[i] !== null ? await this.getAlbumById(ids[i]!) : undefined;
         if (o && Object.keys(o.fields).length) albums.push(o); else missing++;
       }
-      return { count: items.length, ids, albums, missing, queryFields: { ...(this.graph.getObject(qid)?.fields ?? {}) } };
-    } finally {
-      this.remoting.callMethodNoReply(qid, sig('Dispose()'), Buffer.alloc(0));
+      result = { count: items.length, ids, albums, missing, queryFields: { ...(this.graph.getObject(qid)?.fields ?? {}) } };
+    } catch (error) {
+      try {
+        dispose();
+      } catch {
+        // A failed cleanup send must not replace the original query error.
+      }
+      throw error;
     }
+    dispose();
+    return result;
   }
 
   /** Albums matching a text filter (AlbumQueryCriteria.TextFilter), resolving at most `limit`. Built on queryAlbums. */
