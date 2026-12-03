@@ -553,6 +553,16 @@ test('unknown types allow an immutable explicit schema and fail incompatible reu
 });
 
 describe('album queries', () => {
+  test.each([-1, 1.5])('queryAlbums rejects an invalid result limit of %s before dispatch', async (resolveLimit) => {
+    const { c, t } = buildClient();
+    seedCore(c);
+    const call = jest.spyOn(c, 'call').mockResolvedValue({ success: false, status: 'fixture', payload: Buffer.alloc(0) });
+
+    await expect(c.queryAlbums([], { resolveLimit })).rejects.toThrow(RangeError);
+    expect(call).not.toHaveBeenCalled();
+    expect(t.sent).toHaveLength(0);
+  });
+
   test.each(['UiLanguage', 'string Sooloos.Broker.Api.AlbumQueryCriteria::UiLanguage'])(
     'queryAlbums accepts an explicit %s without injecting a duplicate', async (name) => {
       const { c } = buildClient();
