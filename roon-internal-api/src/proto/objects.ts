@@ -246,7 +246,10 @@ export class ObjectGraph {
     const body = new BinaryReader(r.bytes(len));
     const count = body.flexInt();
     const items: unknown[] = [];
-    for (let i = 0; i < count; i++) items.push(this.readValue(body, PropertyType.Object));
+    for (let i = 0; i < count && body.remaining > 0; i++) items.push(this.readValue(body, PropertyType.Object));
+    if (items.length !== count || body.remaining < 0) {
+      throw new Error(`list body ended before ${count} items were decoded`);
+    }
     if (body.remaining !== 0) throw new Error(`${body.remaining} bytes left after decoding ${count} list items`);
     return items;
   }

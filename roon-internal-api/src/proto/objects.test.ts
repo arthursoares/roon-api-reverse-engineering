@@ -227,4 +227,10 @@ describe('IList return values', () => {
     const padded = Buffer.concat([new BinaryWriter().flexInt(payload.length).toBuffer(), payload.subarray(1), Buffer.from([0])]);
     expect(() => graphWithItemType().decodeListReturnValue(padded)).toThrow();
   });
+
+  test('a valid outer length does not let the list count outlast its body', () => {
+    const body = new BinaryWriter().flexInt(3).long(42).toBuffer();
+    const payload = new BinaryWriter().flexInt(body.length).bytes(body).toBuffer();
+    expect(() => graphWithItemType().decodeListReturnValue(payload)).toThrow(/list body ended before 3 items/);
+  });
 });
