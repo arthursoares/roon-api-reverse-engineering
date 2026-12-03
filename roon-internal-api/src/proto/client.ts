@@ -332,11 +332,13 @@ export class RoonClient {
   async queryAlbums(criteria: StructField[], opts: { resolveLimit?: number; pageSize?: number } = {}): Promise<{
     count: number; ids: (bigint | null)[]; albums: RoonObject[]; missing: number; queryFields: Record<string, unknown>;
   }> {
-    const crit = this.structArg('Sooloos.Broker.Api.AlbumQueryCriteria', [
-      ...(criteria.some((f) => f.name === 'UiLanguage') ? [] : [
-        { name: 'UiLanguage', propType: PropertyType.String, value: new BinaryWriter().string('en').toBuffer() }]),
+    const languageName = 'string Sooloos.Broker.Api.AlbumQueryCriteria::UiLanguage';
+    const hasLanguage = criteria.some(({ name }) => name === 'UiLanguage' || name === languageName);
+    const fields = hasLanguage ? criteria : [
+      { name: languageName, propType: PropertyType.String, value: new BinaryWriter().string('en').toBuffer() },
       ...criteria,
-    ]);
+    ];
+    const crit = this.structArg('Sooloos.Broker.Api.AlbumQueryCriteria', fields);
     const params = this.structArg('Sooloos.Broker.Api.VirtualQueryParameters', [
       { name: 'PageSize', propType: PropertyType.Int, value: new BinaryWriter().integer(opts.pageSize ?? 500).toBuffer() },
     ]);

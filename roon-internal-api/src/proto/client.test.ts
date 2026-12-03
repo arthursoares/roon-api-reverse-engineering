@@ -553,6 +553,18 @@ test('unknown types allow an immutable explicit schema and fail incompatible reu
 });
 
 describe('album queries', () => {
+  test.each(['UiLanguage', 'string Sooloos.Broker.Api.AlbumQueryCriteria::UiLanguage'])(
+    'queryAlbums accepts an explicit %s without injecting a duplicate', async (name) => {
+      const { c } = buildClient();
+      seedCore(c);
+      const call = jest.spyOn(c, 'call').mockResolvedValue({ success: false, status: 'fixture', payload: Buffer.alloc(0) });
+      const language = { name, propType: PropertyType.String, value: new BinaryWriter().string('de').toBuffer() };
+
+      await expect(c.queryAlbums([language])).rejects.toThrow('VirtualAlbumQuery failed: fixture');
+      expect(call).toHaveBeenCalledTimes(1);
+    },
+  );
+
   test('queryAlbums selects all, resolves albums by AlbumId, then disposes the query', async () => {
     const { c, t } = buildClient();
     seedCore(c);
