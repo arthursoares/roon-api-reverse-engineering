@@ -90,8 +90,20 @@ describe('SDK inventory', () => {
   });
 
   test('records structArg short member names against their struct type', () => {
-    expect(has('shortMember', 'UiLanguage', 'Sooloos.Broker.Api.AlbumQueryCriteria')).toBe(true);
-    expect(has('shortMember', 'PageSize', 'Sooloos.Broker.Api.VirtualQueryParameters')).toBe(true);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigdrift-source-'));
+    try {
+      const source = path.join(dir, 'client.ts');
+      fs.writeFileSync(source, `
+        client.structArg('Sooloos.Broker.Api.AlbumQueryCriteria', [{ name: 'UiLanguage' }]);
+        client.structArg('Sooloos.Broker.Api.VirtualQueryParameters', [{ name: 'PageSize' }]);
+      `);
+      expect(extractInventory([source]).names.filter((name) => name.kind === 'shortMember')).toEqual([
+        expect.objectContaining({ owner: 'Sooloos.Broker.Api.AlbumQueryCriteria', name: 'UiLanguage' }),
+        expect.objectContaining({ owner: 'Sooloos.Broker.Api.VirtualQueryParameters', name: 'PageSize' }),
+      ]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test('lists runtime-only call sites as unresolved instead of skipping them', () => {

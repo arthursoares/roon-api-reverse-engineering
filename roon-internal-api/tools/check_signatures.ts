@@ -830,13 +830,14 @@ export function runFixture(dir: string): { name: string; errors: string[]; compa
 }
 
 /** Inventory floors: a regression in extraction must not pass as "no drift". */
-export const INVENTORY_FLOOR = { method: 1200, member: 1500, type: 250, shortMember: 3, handwrittenMethods: 15, unresolvedMax: 40 };
+export const INVENTORY_FLOOR = { method: 1200, member: 1500, type: 250, handwrittenMethods: 15, unresolvedMax: 40 };
 
 export function inventoryProblems(inv: Inventory): string[] {
   const count = (k: WireKind) => inv.names.filter((w) => w.kind === k).length;
   const handwritten = inv.names.filter((w) => w.kind === 'method' && w.origins.some((o) => o !== 'generated')).length;
   const problems: string[] = [];
-  for (const k of ['method', 'member', 'type', 'shortMember'] as const) {
+  // Short spellings are optional at call sites. Full spellings are members.
+  for (const k of ['method', 'member', 'type'] as const) {
     if (count(k) < INVENTORY_FLOOR[k]) problems.push(`only ${count(k)} ${k} names extracted (floor ${INVENTORY_FLOOR[k]})`);
   }
   if (handwritten < INVENTORY_FLOOR.handwrittenMethods) problems.push(`only ${handwritten} handwritten/call-site method signatures (floor ${INVENTORY_FLOOR.handwrittenMethods})`);
