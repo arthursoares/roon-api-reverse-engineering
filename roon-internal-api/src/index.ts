@@ -24,6 +24,9 @@ export { Arg, buildArgs, inlineStruct } from './proto/serializer';
 // Object graph (response deserialization).
 export { ObjectGraph, PropertyType, RoonObject, ObjRef, isRef, TypeDef, TypeMember } from './proto/objects';
 
+// Event notifications (DEFEVENT/EVENT), e.g. a VirtualQuery's Page event after RetainPage.
+export { EventTable, EventPayload, EventListener, RoonEvent, ServerCmd, pageElementOids } from './proto/events';
+
 // Catalog + signatures (the full method/type map lives in catalog.authoritative.json).
 export { formatMethodSignature, formatType, CatalogParam } from './catalog/signature';
 

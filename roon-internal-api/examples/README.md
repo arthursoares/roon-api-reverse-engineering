@@ -50,3 +50,21 @@ The optional limit must be a non-negative integer (default `50`); `0` reports
 the history count without retaining a page. `ROON_BROKER_ID` remains accepted
 as a legacy alias for `ROON_SERVER_BROKER_ID`. Run each export with a fresh
 client connection so its object graph contains only that query's history.
+
+## Read-only page events
+
+### `page-events.ts`
+**Status: WORKING** (validated live against a 2.75 build 1727 Core: two
+consecutive unfiltered `VirtualAlbumQuery` runs, pages 0 and 1 each)
+
+Shows how a retained page is delivered: subscribes to the query's `Page`
+event, calls `RetainPage(n)`, prints the page's `VirtualQueryElement` oids in
+event order and the AlbumLite each `::Data` refers to, then releases the page
+once, fire-and-forget. The second run gets the same rows through new elements
+without the Core pushing the rows again. See
+[Events](../../site/src/content/docs/protocol/events.md).
+
+```bash
+ROON_HOST=192.0.2.10 ROON_SERVER_BROKER_ID=0123456789abcdef0123456789abcdef \
+  npx ts-node examples/page-events.ts 5 2
+```
