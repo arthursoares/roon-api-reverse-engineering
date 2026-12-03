@@ -332,6 +332,10 @@ export class RoonClient {
   async queryAlbums(criteria: StructField[], opts: { resolveLimit?: number; pageSize?: number } = {}): Promise<{
     count: number; ids: (bigint | null)[]; albums: RoonObject[]; missing: number; queryFields: Record<string, unknown>;
   }> {
+    const resolveLimit = opts.resolveLimit ?? 40;
+    if (resolveLimit !== Infinity && (!Number.isSafeInteger(resolveLimit) || resolveLimit < 0)) {
+      throw new RangeError('resolveLimit must be a non-negative integer or Infinity');
+    }
     const languageName = 'string Sooloos.Broker.Api.AlbumQueryCriteria::UiLanguage';
     const hasLanguage = criteria.some(({ name }) => name === 'UiLanguage' || name === languageName);
     const fields = hasLanguage ? criteria : [
@@ -365,7 +369,7 @@ export class RoonClient {
       });
       const albums: RoonObject[] = [];
       let missing = 0;
-      for (const [i, it] of items.slice(0, opts.resolveLimit ?? 40).entries()) {
+      for (const [i, it] of items.slice(0, resolveLimit).entries()) {
         const o = isRef(it) ? await this.waitObject(it, 1000) : ids[i] !== null ? await this.getAlbumById(ids[i]!) : undefined;
         if (o && Object.keys(o.fields).length) albums.push(o); else missing++;
       }
