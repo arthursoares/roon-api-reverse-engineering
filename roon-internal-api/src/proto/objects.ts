@@ -147,13 +147,16 @@ export class ObjectGraph {
       } else {
         // Sparse field encoding: idx = flexInt (1-based member index; 0
         // terminates), then value, per the member's PropertyType.
-        for (;;) {
+        while (r.remaining > 0) {
           const idx = r.flexInt();
+          if (r.remaining < 0) break;
           if (idx === 0) { complete = true; break; }
           const member = def.members[idx - 1];
           if (!member) break; // unknown index — can't advance; stop
           try {
-            fields[member.name] = this.readValue(r, member.propType);
+            const value = this.readValue(r, member.propType);
+            if (r.remaining < 0) break;
+            fields[member.name] = value;
           } catch {
             break;
           }

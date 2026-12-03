@@ -175,6 +175,18 @@ describe('UPDATEOBJ re-population', () => {
     feed(g, updateObj(42, 40, [[9, yes]]));
     expect(g.getObject(42n)!.fields).toEqual({ [LOADING]: true, [TITLE]: 'Kind of Blue' });
   });
+
+  test('an update without a terminator preserves omitted fields and ignores truncated values', () => {
+    const g = new ObjectGraph();
+    feed(g, album(), pushObj(42, 40, [[1, yes], [2, title]]));
+    const update = new BinaryWriter().long(42).flexInt(40).flexInt(2).string('Blue in Green');
+    feed(g, encodeRequest(5, update.toBuffer(), null));
+    expect(g.getObject(42n)!.fields).toEqual({ [LOADING]: true, [TITLE]: 'Blue in Green' });
+
+    const truncated = new BinaryWriter().long(42).flexInt(40).flexInt(2).flexInt(5).toBuffer();
+    feed(g, encodeRequest(5, truncated, null));
+    expect(g.getObject(42n)!.fields).toEqual({ [LOADING]: true, [TITLE]: 'Blue in Green' });
+  });
 });
 
 describe('DataList collection wire encoding', () => {
