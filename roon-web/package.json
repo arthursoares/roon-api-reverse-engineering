@@ -1,6 +1,6 @@
 {
   "name": "roon-web",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Web client showcasing the reverse-engineered Roon internal API",

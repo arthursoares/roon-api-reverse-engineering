@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.2.0](https://github.com/arthursoares/roon-api-reverse-engineering/releases/tag/v0.2.0) — 2026-12-04
+
+Better search ranking, complete album metadata, and reliable paged-query cleanup.
+
+### Fixed
+
+- Keep the Core's per-category top picks ahead of broad result lists so they
+  aren't crowded out when callers request only a few results.
+  [#28](https://github.com/arthursoares/roon-api-reverse-engineering/pull/28)
+- Decode inline list values so album search results preserve genres and labels.
+  [#41](https://github.com/arthursoares/roon-api-reverse-engineering/pull/41)
+- Send generated `releasePage()` calls without waiting for a reply the Core
+  never sends.
+  [#31](https://github.com/arthursoares/roon-api-reverse-engineering/pull/31)
+
+### Documentation
+
+- Explain Core object lifetimes, retained pages, and when to release references.
+  [#30](https://github.com/arthursoares/roon-api-reverse-engineering/pull/30)
+
+### Upgrade note
+
+- Generated `releasePage()` now returns `void` instead of `Promise<CallResult>`.
+  Call it directly rather than chaining `.then()` or reading a result. Release
+  exactly once per successful `retainPage()` and never retry: over-releasing
+  can corrupt the Core's page reference count.
+
+### Validation and limits
+
+- 151 SDK tests and 25 web tests pass, along with lint, builds, web typechecking,
+  and deterministic API generation.
+- Read-only checks on Core 2.73 build 1696 and 2.74 build 1719 confirmed search
+  ranking and inline album metadata, respectively. The generated `releasePage()`
+  wrapper was tested offline; the equivalent hand-written cleanup was verified
+  against a live Core.
+
+Thanks to **[@jnolen](https://github.com/jnolen) (Jonathan Nolen)** for contributing
+the search-ranking and album-metadata fixes, the page-release fix, and the Core
+object-lifetime guide.
+
+[Full comparison](https://github.com/arthursoares/roon-api-reverse-engineering/compare/v0.1.1...v0.2.0)
+
 ## [0.1.1](https://github.com/arthursoares/roon-api-reverse-engineering/releases/tag/v0.1.1) — 2026-10-01
 
 Protocol correctness, reliable Core sessions, and a read-only play-history exporter.
