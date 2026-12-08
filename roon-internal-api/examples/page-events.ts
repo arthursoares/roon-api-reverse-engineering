@@ -63,6 +63,8 @@ async function main(): Promise<void> {
           (e) => e.member === 'Page' && e.payload.kind === 'page' && e.payload.page === page,
           5000
         );
+        // Awaited below; this keeps a RetainPage failure from leaving it as an unhandled rejection.
+        pageEvent.catch(() => {});
         const t0 = Date.now();
         const retained = await roon.remoting.callMethod(query, SIG_RETAIN, buildArgs([Arg.int(page)]));
         if (!retained.success) throw new Error(`RetainPage(${page}) failed: ${retained.status}`);

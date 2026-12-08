@@ -90,6 +90,21 @@ describe('EventTable (DEFEVENT / EVENT)', () => {
     expect(seen[0]).toMatchObject({ member: 'SomethingChanged', payload: { kind: 'raw', bytes: args } });
   });
 
+  test('a Page event on a type that is not a Virtual*Query keeps its raw bytes', () => {
+    const g = new ObjectGraph();
+    const seen = collect(g);
+    const args = pageArgs(0, [101n]);
+    feed(
+      g,
+      defEvent(5, 'Sooloos.Broker.Api.Zone::Page'),
+      defEvent(6, 'Sooloos.Broker.Api.VirtualQuery<Sooloos.Broker.Api.TrackLite>::Page'),
+      event(9n, 5, args),
+      event(9n, 6, args)
+    );
+    expect(seen[0].payload).toEqual({ kind: 'raw', bytes: args });
+    expect(pageElementOids(seen[1].payload)).toEqual([101n]);
+  });
+
   test('overlapping targets: one event id, two queries, listeners see only their own', () => {
     const g = new ObjectGraph();
     const a: RoonEvent[] = [];
@@ -207,5 +222,17 @@ describe('EventTable (DEFEVENT / EVENT)', () => {
     feed(g, event(9n, 5, pageArgs(0, [301n])), event(9n, 5, pageArgs(1, [302n])));
     expect(pageElementOids((await page1).payload)).toEqual([302n]);
     await expect(g.events.waitFor(9n, () => true, 10)).rejects.toThrow(/within 10 ms/);
+  });
+
+  test('a pending waitFor rejects at once on releaseTarget or reset', async () => {
+    const g = new ObjectGraph();
+    const released = g.events.waitFor(9n, () => true, 60_000);
+    const other = g.events.waitFor(8n, () => true, 60_000);
+    g.events.releaseTarget(9n);
+    await expect(released).rejects.toThrow(/object 9 released/);
+    g.events.reset();
+    await expect(other).rejects.toThrow(/connection closed/);
+    // Nothing is left behind: a later event reaches no stale waiter, and jest sees no open timers.
+    feed(g, defEvent(5, PAGE_NAME), event(8n, 5, pageArgs(0, [])));
   });
 });

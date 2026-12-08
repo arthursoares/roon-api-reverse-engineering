@@ -28,7 +28,7 @@ import { BinaryReader } from './reader';
 /** Server → client remoting commands carried by this table. */
 export const ServerCmd = { EVENT: 2, DEFEVENT: 8 } as const;
 
-/** Decoded event arguments. The decoder is chosen by the event's member name. */
+/** Decoded event arguments. The decoder is chosen by the event's declaring type and member name. */
 export type EventPayload =
   /** `VirtualQuery::Page(VirtualQuery, int page, IList<VirtualQueryElement>)`: page n's elements, in order. */
   | { kind: 'page'; page: number; elements: unknown[] }
@@ -60,11 +60,14 @@ export class EventTable {
   private readonly names = new Map<number, string>();
   private readonly listeners = new Set<EventListener>();
   private readonly byTarget = new Map<string, Set<EventListener>>();
+  /** Outstanding waitFor promises, so reset/releaseTarget can reject them at once. */
+  private readonly waiters = new Set<{ target: string; fail: (err: Error) => void }>();
 
-  /** Called when a listener throws; the frame loop keeps going either way. */
-  onListenerError: (err: unknown, event: RoonEvent) => void = (err, event) => {
-    console.error(`[events] listener for ${event.name ?? `#${event.remoteId}`} threw:`, err);
-  };
+  /**
+   * Called when a listener throws; the frame loop and the other listeners keep
+   * going either way. Does nothing by default: assign it to log or rethrow.
+   */
+  onListenerError: (err: unknown, event: RoonEvent) => void = () => {};
 
   constructor(private readonly readObject: ObjectReader) {}
 
@@ -89,9 +92,11 @@ export class EventTable {
       const remoteId = r.flexInt();
       if (r.pos > r.buf.length) return true; // header itself truncated: nothing to address
       const name = this.names.get(remoteId);
-      const member = name?.includes('::') ? name.slice(name.lastIndexOf('::') + 2) : undefined;
+      const sep = name?.lastIndexOf('::') ?? -1;
+      const member = name && sep >= 0 ? name.slice(sep + 2) : undefined;
+      const declaringType = name && sep >= 0 ? name.slice(0, sep) : undefined;
       const args = Buffer.from(r.buf.subarray(r.pos));
-      this.dispatch({ target, remoteId, name, member, payload: this.decodeArgs(member, args) });
+      this.dispatch({ target, remoteId, name, member, payload: this.decodeArgs(declaringType, member, args) });
       return true;
     }
     return false;
@@ -115,33 +120,54 @@ export class EventTable {
     };
   }
 
-  /** Drop every listener bound to `target` — call when the object is released. */
+  /**
+   * Drop every listener bound to `target` — call when the object is released.
+   * A pending `waitFor` on it rejects straight away.
+   */
   releaseTarget(target: bigint): void {
-    this.byTarget.delete(target.toString());
+    const key = target.toString();
+    this.byTarget.delete(key);
+    for (const w of [...this.waiters]) {
+      if (w.target === key) w.fail(new Error(`object ${target} released before a matching event`));
+    }
   }
 
   /**
    * Resolve with the first event on `target` matching `match`, or reject after
    * `timeoutMs`. Subscribe BEFORE making the call that triggers the event
    * (e.g. RetainPage): an event that has already fired is not replayed.
+   * Rejects early if `releaseTarget(target)` or `reset()` runs first.
    */
   waitFor(target: bigint, match: (e: RoonEvent) => boolean, timeoutMs: number): Promise<RoonEvent> {
     return new Promise((resolve, reject) => {
-      const off = this.onTarget(target, (e) => {
-        if (!match(e)) return;
+      const done = () => {
         clearTimeout(timer);
         off();
+        this.waiters.delete(waiter);
+      };
+      const waiter = {
+        target: target.toString(),
+        fail: (err: Error) => {
+          done();
+          reject(err);
+        },
+      };
+      const off = this.onTarget(target, (e) => {
+        if (!match(e)) return;
+        done();
         resolve(e);
       });
-      const timer = setTimeout(() => {
-        off();
-        reject(new Error(`no matching event on object ${target} within ${timeoutMs} ms`));
-      }, timeoutMs);
+      const timer = setTimeout(
+        () => waiter.fail(new Error(`no matching event on object ${target} within ${timeoutMs} ms`)),
+        timeoutMs
+      );
+      this.waiters.add(waiter);
     });
   }
 
-  /** Forget definitions and listeners (the connection is gone). */
+  /** Forget definitions and listeners (the connection is gone); pending `waitFor`s reject. */
   reset(): void {
+    for (const w of [...this.waiters]) w.fail(new Error('event table reset: connection closed'));
     this.names.clear();
     this.listeners.clear();
     this.byTarget.clear();
@@ -158,9 +184,10 @@ export class EventTable {
     }
   }
 
-  private decodeArgs(member: string | undefined, args: Buffer): EventPayload {
+  private decodeArgs(declaringType: string | undefined, member: string | undefined, args: Buffer): EventPayload {
     try {
-      if (member === 'Page') return this.decodePage(args);
+      // Only the VirtualQuery Page layout is known; a `Page` event on any other type stays raw.
+      if (member === 'Page' && declaringType && isVirtualQueryType(declaringType)) return this.decodePage(args);
       if (member === 'ElementAdded' || member === 'ElementRemoved') {
         const r = new BinaryReader(args);
         const element = this.readObject(r);
@@ -173,7 +200,7 @@ export class EventTable {
     return { kind: 'raw', bytes: args };
   }
 
-  /** int page + IList<VirtualQueryElement> (length-prefixed: flexInt len, flexInt count, count × Object). */
+  /** int page + IList<VirtualQueryElement> (length-prefixed: int len, int count, count × Object; `int` is the flexInt wire encoding). */
   private decodePage(args: Buffer): EventPayload {
     const r = new BinaryReader(args);
     const page = r.integer();
@@ -191,6 +218,13 @@ export class EventTable {
     if (body.pos > body.buf.length) throw new Error(`Page list truncated in element ${count - 1}`);
     return { kind: 'page', page, elements };
   }
+}
+
+/** `Sooloos.Broker.Api.VirtualAlbumLiteQuery`, `…VirtualQuery<T>`: simple name `Virtual*Query`. */
+function isVirtualQueryType(declaringType: string): boolean {
+  const lt = declaringType.indexOf('<');
+  const outer = lt >= 0 ? declaringType.slice(0, lt) : declaringType;
+  return /^Virtual\w*Query$/.test(outer.slice(outer.lastIndexOf('.') + 1));
 }
 
 /** The oids of a Page payload's elements (VirtualQueryElement objects; each `::Data` refs the row). */

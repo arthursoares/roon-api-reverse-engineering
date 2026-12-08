@@ -30,13 +30,13 @@ local id (`RemoteQueryProxy` uses local 10001/10002 for `ElementAdded`/`ElementR
 SDK maps by name, which is what that mapping is keyed on. An `EVENT` whose definition was
 missed is still delivered, but unnamed and with raw argument bytes.
 
-Arguments are decoded per event name:
+Arguments are decoded by declaring type and event name:
 
 | Event | Arguments | Payload |
 |---|---|---|
-| `VirtualQuery::Page` | `int page` + `IList<VirtualQueryElement<T>>`: `flexInt(len)`, `flexInt(count)`, `count` × Object | `{ kind: 'page', page, elements }` |
+| `Page` on a `Virtual*Query` type | `int page` + `IList<VirtualQueryElement<T>>`: `flexInt(len)`, `flexInt(count)`, `count` × Object | `{ kind: 'page', page, elements }` |
 | `ElementAdded`, `ElementRemoved` | one `T` in the Object (GetObject) encoding | `{ kind: 'element', element }` |
-| anything else | not decoded | `{ kind: 'raw', bytes }` |
+| anything else (including `Page` on any other type) | not decoded | `{ kind: 'raw', bytes }` |
 
 A known layout that fails to decode is delivered as `{ kind: 'malformed', error, bytes }`,
 not dropped.
@@ -109,6 +109,7 @@ sent. Neither event has been observed live yet.
   released. Without `GCOBJS` (see [Object lifetime](/protocol/object-lifetime/)) that point is the
   disconnect. Once an ownership model exists, it is the same point at which `GCOBJS` would
   release the object.
-- `waitFor` removes its listener when it resolves or times out.
-- A listener that throws goes to `events.onListenerError`. The frame loop and the other
-  listeners keep running.
+- `waitFor` removes its listener when it resolves or times out. If `releaseTarget(oid)` or
+  `reset()` runs first, it rejects at once, so `close()` leaves no timer running.
+- A listener that throws goes to `events.onListenerError`, which does nothing by default. The
+  frame loop and the other listeners keep running.
