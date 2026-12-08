@@ -8,7 +8,11 @@
  *
  * Ported from RemotingClientV2.OnPushObj/OnPushStub/OnUpdateObj,
  * TypeMappingHelper.DefineType, and PropertyMapping.Skip.
+ *
+ * DEFEVENT/EVENT frames go to `events` (see events.ts). They are notifications
+ * and never change an object's fields or a collection's `$items`.
  */
+import { EventTable } from './events';
 import { Frame } from './frame';
 import { BinaryReader } from './reader';
 
@@ -52,10 +56,13 @@ export interface RoonObject {
 export class ObjectGraph {
   readonly types = new Map<number, TypeDef>();
   readonly objects = new Map<string, RoonObject>(); // key = oid.toString()
+  /** Event definitions and notifications for this connection; payloads use this graph's types. */
+  readonly events = new EventTable((r) => this.readValue(r, PropertyType.Object));
 
-  /** Feed one inbound server frame. Returns true if it was an object/type frame. */
+  /** Feed one inbound server frame. Returns true if it was an object/type/event frame. */
   ingest(frame: Frame): boolean {
     if (frame.isResponse) return false;
+    if (this.events.ingest(frame)) return true; // DEFEVENT (8) / EVENT (2)
     const r = new BinaryReader(Uint8Array.from(frame.body));
     switch (frame.cmd) {
       case 7: this.defineType(r); return true;   // DEFTYPE

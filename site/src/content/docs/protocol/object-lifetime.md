@@ -126,7 +126,8 @@ Related server-side lifetime hooks in the catalog that this SDK doesn't use:
    have to fit the same model.
 3. **Pair every successful `RetainPage` with exactly one fire-and-forget `ReleasePage`** on
    the derived type, in a `finally`.
-4. **Attribute results by membership, never by graph diff.**
+4. **Attribute results by membership, never by graph diff.** For a `Virtual*Query` page, the membership is the query's
+   `Page` event ([Events](/protocol/events/)).
 
 Long-lived standing state can borrow patterns from Roon's public extension API
 (`node-roon-api`): paired subscribe/unsubscribe keys, reaping keyed by connection, request

@@ -97,6 +97,8 @@ export class RoonClient {
     // socket 'close' event) so callers see rejections before close() returns.
     this.remoting.failPending('client closed');
     this.conn.close();
+    // Event ids are per connection; listeners on its objects are now dead.
+    this.graph.events.reset();
   }
 
   // --- object lookup ---
